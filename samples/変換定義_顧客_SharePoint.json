@@ -1,0 +1,327 @@
+{
+  "Name": "顧客_SharePoint",
+  "Description": "旧販売管理の顧客マスタを移行先向けに整形する（削除済みは除外）",
+  "SourceTable": "stg.旧販売_顧客マスタ",
+  "Fields": [
+    {
+      "Name": "顧客コード",
+      "ApiName": "customercode",
+      "SourceKind": "Column",
+      "Source": "顧客CD",
+      "Transforms": [],
+      "Type": "Text",
+      "Format": "",
+      "InputFormat": "",
+      "Length": 6,
+      "Scale": 0,
+      "Required": true,
+      "DefaultValue": "",
+      "Overflow": "Error",
+      "Align": "Left",
+      "PadChar": "",
+      "AsChoice": false
+    },
+    {
+      "Name": "顧客名",
+      "ApiName": "customername",
+      "SourceKind": "Column",
+      "Source": "顧客名",
+      "Transforms": [
+        {
+          "Kind": "Trim",
+          "Arg1": "",
+          "Arg2": ""
+        }
+      ],
+      "Type": "Text",
+      "Format": "",
+      "InputFormat": "",
+      "Length": 100,
+      "Scale": 0,
+      "Required": false,
+      "DefaultValue": "",
+      "Overflow": "Error",
+      "Align": "Left",
+      "PadChar": "",
+      "AsChoice": false
+    },
+    {
+      "Name": "顧客名カナ",
+      "ApiName": "customerkana",
+      "SourceKind": "Column",
+      "Source": "顧客名ｶﾅ",
+      "Transforms": [
+        {
+          "Kind": "HalfKanaToFull",
+          "Arg1": "",
+          "Arg2": ""
+        }
+      ],
+      "Type": "Text",
+      "Format": "",
+      "InputFormat": "",
+      "Length": 100,
+      "Scale": 0,
+      "Required": false,
+      "DefaultValue": "",
+      "Overflow": "Error",
+      "Align": "Left",
+      "PadChar": "",
+      "AsChoice": false
+    },
+    {
+      "Name": "郵便番号",
+      "ApiName": "zipcode",
+      "SourceKind": "Column",
+      "Source": "郵便番号",
+      "Transforms": [],
+      "Type": "Text",
+      "Format": "",
+      "InputFormat": "",
+      "Length": 8,
+      "Scale": 0,
+      "Required": false,
+      "DefaultValue": "",
+      "Overflow": "Error",
+      "Align": "Left",
+      "PadChar": "",
+      "AsChoice": false
+    },
+    {
+      "Name": "住所",
+      "ApiName": "address",
+      "SourceKind": "Column",
+      "Source": "住所",
+      "Transforms": [
+        {
+          "Kind": "Trim",
+          "Arg1": "",
+          "Arg2": ""
+        }
+      ],
+      "Type": "Text",
+      "Format": "",
+      "InputFormat": "",
+      "Length": 200,
+      "Scale": 0,
+      "Required": false,
+      "DefaultValue": "",
+      "Overflow": "Error",
+      "Align": "Left",
+      "PadChar": "",
+      "AsChoice": false
+    },
+    {
+      "Name": "電話番号",
+      "ApiName": "phone",
+      "SourceKind": "Column",
+      "Source": "電話番号",
+      "Transforms": [
+        {
+          "Kind": "ToHalfWidth",
+          "Arg1": "",
+          "Arg2": ""
+        }
+      ],
+      "Type": "Text",
+      "Format": "",
+      "InputFormat": "",
+      "Length": 20,
+      "Scale": 0,
+      "Required": false,
+      "DefaultValue": "",
+      "Overflow": "Error",
+      "Align": "Left",
+      "PadChar": "",
+      "AsChoice": false
+    },
+    {
+      "Name": "取引区分",
+      "ApiName": "tradetype",
+      "SourceKind": "Column",
+      "Source": "取引区分",
+      "Transforms": [
+        {
+          "Kind": "CodeMap",
+          "Arg1": "取引区分",
+          "Arg2": ""
+        }
+      ],
+      "Type": "Text",
+      "Format": "",
+      "InputFormat": "",
+      "Length": 0,
+      "Scale": 0,
+      "Required": false,
+      "DefaultValue": "",
+      "Overflow": "Error",
+      "Align": "Left",
+      "PadChar": "",
+      "AsChoice": true
+    },
+    {
+      "Name": "与信限度額",
+      "ApiName": "creditlimit",
+      "SourceKind": "Column",
+      "Source": "与信限度額",
+      "Transforms": [],
+      "Type": "Integer",
+      "Format": "",
+      "InputFormat": "",
+      "Length": 0,
+      "Scale": 0,
+      "Required": false,
+      "DefaultValue": "",
+      "Overflow": "Error",
+      "Align": "Left",
+      "PadChar": "",
+      "AsChoice": false
+    },
+    {
+      "Name": "登録日",
+      "ApiName": "registeredon",
+      "SourceKind": "Column",
+      "Source": "登録日",
+      "Transforms": [],
+      "Type": "Date",
+      "Format": "yyyy/MM/dd",
+      "InputFormat": "yyyyMMdd",
+      "Length": 0,
+      "Scale": 0,
+      "Required": false,
+      "DefaultValue": "",
+      "Overflow": "Error",
+      "Align": "Left",
+      "PadChar": "",
+      "AsChoice": false
+    },
+    {
+      "Name": "最終取引日",
+      "ApiName": "lasttradeon",
+      "SourceKind": "Column",
+      "Source": "最終取引日",
+      "Transforms": [],
+      "Type": "Date",
+      "Format": "yyyy/MM/dd",
+      "InputFormat": "yyyy/MM/dd",
+      "Length": 0,
+      "Scale": 0,
+      "Required": false,
+      "DefaultValue": "",
+      "Overflow": "Error",
+      "Align": "Left",
+      "PadChar": "",
+      "AsChoice": false
+    },
+    {
+      "Name": "担当者生年月日",
+      "ApiName": "contactbirthday",
+      "SourceKind": "Column",
+      "Source": "担当者生年月日",
+      "Transforms": [],
+      "Type": "Date",
+      "Format": "yyyy/MM/dd",
+      "InputFormat": "和暦",
+      "Length": 0,
+      "Scale": 0,
+      "Required": false,
+      "DefaultValue": "",
+      "Overflow": "Error",
+      "Align": "Left",
+      "PadChar": "",
+      "AsChoice": false
+    },
+    {
+      "Name": "備考",
+      "ApiName": "note",
+      "SourceKind": "Column",
+      "Source": "備考",
+      "Transforms": [
+        {
+          "Kind": "RemoveNewLines",
+          "Arg1": " ",
+          "Arg2": ""
+        }
+      ],
+      "Type": "Text",
+      "Format": "",
+      "InputFormat": "",
+      "Length": 500,
+      "Scale": 0,
+      "Required": false,
+      "DefaultValue": "",
+      "Overflow": "Error",
+      "Align": "Left",
+      "PadChar": "",
+      "AsChoice": false
+    }
+  ],
+  "Filters": [
+    {
+      "Column": "削除ﾌﾗｸﾞ",
+      "Operator": "Equals",
+      "Value": "0"
+    }
+  ],
+  "OrderBy": [
+    "顧客CD"
+  ],
+  "CodeMaps": [
+    {
+      "Name": "取引区分",
+      "Entries": [
+        {
+          "From": "01",
+          "To": "一般"
+        },
+        {
+          "From": "02",
+          "To": "特約店"
+        },
+        {
+          "From": "03",
+          "To": "代理店"
+        },
+        {
+          "From": "09",
+          "To": "休眠"
+        }
+      ],
+      "Unmatched": "Error",
+      "UnmatchedValue": ""
+    }
+  ],
+  "Output": {
+    "Format": "SharePointList",
+    "Encoding": "UTF-8 (BOM付き)",
+    "NewLine": "CrLf",
+    "Header": true,
+    "Delimiter": ",",
+    "Quote": "\"",
+    "QuoteMode": "AsNeeded",
+    "NullText": "",
+    "FileNameTemplate": "{name}_{yyyyMMdd}",
+    "SplitRows": 0,
+    "JsonIndented": false,
+    "XmlRootName": "Rows",
+    "XmlRowName": "Row",
+    "TargetTable": "顧客一覧",
+    "TargetApiName": "customer",
+    "SqlIncludeCreate": true,
+    "SqlRowsPerInsert": 500,
+    "TargetConnectionString": "",
+    "TruncateTarget": true,
+    "ErrorRows": "Skip",
+    "AppendEof": false,
+    "SharePointSiteUrl": "",
+    "SharePointClientId": "",
+    "SharePointTitleField": "顧客名",
+    "DataverseUrl": "",
+    "DataversePrefix": "new",
+    "DataverseSolution": "",
+    "DataversePrimaryField": "顧客名",
+    "DataverseBatchSize": 500,
+    "DataverseLanguageCode": 1041
+  },
+  "DistinctBy": []
+}

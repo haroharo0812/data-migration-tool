@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DataMigration.App/DataMigration.App.csproj" />
+    <Project Path="src/DataMigration.Core/DataMigration.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DataMigration.Tests/DataMigration.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/DataMigration.Cli/DataMigration.Cli.csproj" />
+  </Folder>
+</Solution>

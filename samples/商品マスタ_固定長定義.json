@@ -1,0 +1,1 @@
+{"Format":"FixedWidth","Encoding":"Shift_JIS","HasHeader":false,"FixedFields":[{"Name":"商品CD","Start":1,"Length":6},{"Name":"商品名","Start":7,"Length":30},{"Name":"単価","Start":37,"Length":9},{"Name":"商品区分","Start":46,"Length":2},{"Name":"登録日","Start":48,"Length":8}]}
