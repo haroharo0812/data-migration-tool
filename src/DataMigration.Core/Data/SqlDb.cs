@@ -54,6 +54,14 @@ public sealed partial class SqlDb
                     SET @sql = N'ALTER DATABASE ' + QUOTENAME(@name) + N' SET RECOVERY SIMPLE';
                     EXEC (@sql);
                 END
+
+                -- SQL Server Express は新しい DB を AUTO_CLOSE ON で作る。使っていない間に DB が閉じ、
+                -- 起動のたびに開き直して数秒遅れるので OFF にする（既にある DB にも効く）
+                IF EXISTS (SELECT 1 FROM sys.databases WHERE name = @name AND is_auto_close_on = 1)
+                BEGIN
+                    DECLARE @off NVARCHAR(MAX) = N'ALTER DATABASE ' + QUOTENAME(@name) + N' SET AUTO_CLOSE OFF';
+                    EXEC (@off);
+                END
                 """;
             cmd.Parameters.AddWithValue("@name", DatabaseName);
             await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
