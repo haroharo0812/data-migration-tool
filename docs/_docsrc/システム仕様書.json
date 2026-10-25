@@ -1,0 +1,1877 @@
+{
+ "system": "データ移行ツール",
+ "doc": "システム仕様書",
+ "subtitle": "他システムが出力した CSV・固定長ファイルを SQL Server に一括取込し、構造解析・GUI の変換定義を経て、移行先 (ファイル・SQL Server・SharePoint リスト・Dataverse) の形式で出力する Windows アプリ",
+ "out": "../システム仕様書.pdf",
+ "cover": [
+  [
+   "版数",
+   "第 1.0 版"
+  ],
+  [
+   "発行日",
+   "2026-10-25"
+  ],
+  [
+   "対象",
+   "データ移行ツール 1.0.0 (DataMigrationTool.exe / DataMigration.Core / dmtool・.NET 10)"
+  ],
+  [
+   "動作環境",
+   "Windows 10 / 11・.NET 10・SQL Server (2022 Express で確認)"
+  ]
+ ],
+ "history": [
+  [
+   "第 1.0 版",
+   "2026-10-25",
+   "初版"
+  ]
+ ],
+ "chapters": [
+  {
+   "title": "システム概要",
+   "sections": [
+    {
+     "title": "目的",
+     "blocks": [
+      {
+       "p": "他システムの出力ファイルを、移行先が取り込める形に変換するまでの作業 (取込・構造の把握・変換定義・出力・照合) を 1 つのツールで行い、その過程をすべて履歴に残す。"
+      }
+     ]
+    },
+    {
+     "title": "対象業務と利用者",
+     "blocks": [
+      {
+       "items": [
+        [
+         "対象業務",
+         "システム移行・データ移行 (旧システムのマスタ・明細の新システム／SharePoint リスト／Dataverse への移行)、移行データの品質確認"
+        ],
+        [
+         "利用者",
+         "移行作業を行う情報システム部門の担当者 (Windows PC の単一利用者)"
+        ]
+       ],
+       "head": "項目"
+      }
+     ]
+    },
+    {
+     "title": "範囲",
+     "blocks": [
+      {
+       "h3": "対象"
+      },
+      {
+       "ul": [
+        "機能 F01〜F07 (第 3 章)",
+        "Windows フォームアプリ (DataMigrationTool.exe)、コマンドライン (dmtool)",
+        "SharePoint / Dataverse 取込スクリプトの生成"
+       ]
+      },
+      {
+       "h3": "対象外"
+      },
+      {
+       "ul": [
+        "SharePoint / Dataverse への直接の書き込み (スクリプトを生成し、利用者が実行する)",
+        "生成スクリプトの実テナントでの動作保証 (模擬環境での実行確認のみ)",
+        "利用者認証・権限管理",
+        "Excel 等の表計算ファイルの取込"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "前提",
+     "blocks": [
+      {
+       "ul": [
+        "SQL Server に接続でき、DB 作成権限があること (初回に管理 DB を自動作成する)。",
+        "取込ファイルはテキスト (区切り・固定長) であること。",
+        "生成スクリプトの実行には PowerShell 7.4 以降と各モジュール・移行先の権限が必要。"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "システム構成",
+   "sections": [
+    {
+     "title": "構成図",
+     "blocks": [
+      {
+       "diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 760 320\" width=\"760\" height=\"320\" font-family=\"Yu Gothic UI, Meiryo, sans-serif\" font-size=\"11.5\">\n<defs><marker id=\"b\" markerWidth=\"9\" markerHeight=\"7\" refX=\"8\" refY=\"3.5\" orient=\"auto\"><polygon points=\"0 0,9 3.5,0 7\" fill=\"#5b6b7b\"/></marker></defs>\n<rect x=\"20\" y=\"40\" width=\"150\" height=\"110\" rx=\"6\" fill=\"#f4f1ea\" stroke=\"#a3916b\"/><text x=\"95\" y=\"62\" text-anchor=\"middle\" font-weight=\"bold\">他システムの出力</text><text x=\"34\" y=\"86\">CSV / TSV / 任意区切り</text><text x=\"34\" y=\"106\">固定長 (バイト位置)</text><text x=\"34\" y=\"126\">Shift_JIS / UTF-8 / EUC-JP / UTF-16</text>\n<rect x=\"215\" y=\"20\" width=\"300\" height=\"170\" rx=\"8\" fill=\"#eef3f9\" stroke=\"#6b84a3\"/><text x=\"365\" y=\"42\" text-anchor=\"middle\" font-weight=\"bold\">DataMigrationTool.exe / dmtool</text>\n<text x=\"230\" y=\"66\">DataMigration.Core</text><text x=\"240\" y=\"88\">Import: 逐次パーサー → SqlBulkCopy</text><text x=\"240\" y=\"108\">Analysis: 列プロファイル・DDL 案</text><text x=\"240\" y=\"128\">Mapping: 変換定義 → 1 行変換関数・版管理</text><text x=\"240\" y=\"148\">Export: 9 形式・件数照合・SHA-256</text><text x=\"240\" y=\"168\">Data: 接続・schema.sql・履歴</text>\n<rect x=\"250\" y=\"230\" width=\"230\" height=\"70\" rx=\"6\" fill=\"#eef6ef\" stroke=\"#6ba37a\"/><text x=\"365\" y=\"254\" text-anchor=\"middle\" font-weight=\"bold\">SQL Server: DataMigrationDb</text><text x=\"365\" y=\"276\" text-anchor=\"middle\">dm (管理 7 表・1 ビュー) / stg (取込) / out (出力)</text>\n<rect x=\"565\" y=\"20\" width=\"175\" height=\"80\" rx=\"6\" fill=\"#f2f2f2\" stroke=\"#8a8a8a\"/><text x=\"652\" y=\"42\" text-anchor=\"middle\" font-weight=\"bold\">出力ファイル</text><text x=\"578\" y=\"64\">CSV・固定長・JSON・JSONL</text><text x=\"578\" y=\"84\">XML・SQL INSERT</text>\n<rect x=\"565\" y=\"120\" width=\"175\" height=\"80\" rx=\"6\" fill=\"#f6eef0\" stroke=\"#a36b7a\"/><text x=\"652\" y=\"142\" text-anchor=\"middle\" font-weight=\"bold\">Power Platform 向け</text><text x=\"578\" y=\"164\">CSV＋取込 .ps1</text><text x=\"578\" y=\"184\">columns.csv・取込手順.html</text>\n<rect x=\"565\" y=\"225\" width=\"175\" height=\"70\" rx=\"6\" fill=\"#fafafa\" stroke=\"#aaa\" stroke-dasharray=\"4 3\"/><text x=\"652\" y=\"250\" text-anchor=\"middle\">SharePoint リスト / Dataverse</text><text x=\"652\" y=\"272\" text-anchor=\"middle\">(利用者がスクリプトを実行)</text>\n<g stroke=\"#5b6b7b\" stroke-width=\"1.4\" fill=\"none\" marker-end=\"url(#b)\"><line x1=\"170\" y1=\"95\" x2=\"213\" y2=\"95\"/><line x1=\"365\" y1=\"190\" x2=\"365\" y2=\"228\"/><line x1=\"515\" y1=\"70\" x2=\"563\" y2=\"60\"/><line x1=\"515\" y1=\"140\" x2=\"563\" y2=\"155\"/><line x1=\"652\" y1=\"200\" x2=\"652\" y2=\"223\"/><path d=\"M480 270 L560 140\" stroke-dasharray=\"3 3\"/></g>\n</svg>",
+       "cap": "システム構成",
+       "desc": "取込ファイルを Core が SQL Server の stg に入れ、解析・変換して各形式に書き出す。SharePoint / Dataverse へは生成したスクリプトを利用者が実行して取り込む。"
+      }
+     ]
+    },
+    {
+     "title": "技術スタック",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "区分",
+         "内容"
+        ],
+        "widths": [
+         "40mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "言語・ランタイム",
+          "C#・.NET 10 (App: net10.0-windows / Core・CLI・Tests: net10.0)"
+         ],
+         [
+          "画面",
+          "Windows Forms"
+         ],
+         [
+          "DB アクセス",
+          "Microsoft.Data.SqlClient 7.1.0 (SqlBulkCopy・パラメーター化 SQL)"
+         ],
+         [
+          "その他パッケージ",
+          "System.Security.Cryptography.Pkcs 10.0.13"
+         ],
+         [
+          "試験",
+          "xUnit 2.9.3・Microsoft.NET.Test.Sdk 17.14.1・xunit.runner.visualstudio 3.1.4・Xunit.SkippableFact 1.5.85"
+         ],
+         [
+          "文字コード",
+          "CodePagesEncodingProvider (Shift_JIS・EUC-JP)"
+         ],
+         [
+          "生成スクリプト",
+          "PowerShell 7・PnP.PowerShell (SharePoint)・Dataverse Web API (Az.Accounts でトークン取得)"
+         ],
+         [
+          "DB",
+          "SQL Server (2022 Express で確認)"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "プロジェクト・フォルダー構成",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "プロジェクト",
+         "アセンブリ",
+         "役割"
+        ],
+        "widths": [
+         "45mm",
+         "40mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "DataMigration.App",
+          "DataMigrationTool.exe (1.0.0)",
+          "Windows フォーム (①〜⑤ のタブ)。--shots で全画面を自動撮影"
+         ],
+         [
+          "DataMigration.Core",
+          "DataMigration.Core.dll",
+          "取込・解析・変換・出力・履歴の本体 (画面に依存しない)。db/schema.sql を埋め込みリソースで持つ"
+         ],
+         [
+          "DataMigration.Cli",
+          "dmtool.dll",
+          "コマンドライン版"
+         ],
+         [
+          "DataMigration.Tests",
+          "-",
+          "xUnit 試験"
+         ]
+        ]
+       }
+      },
+      {
+       "code": "data-migration-tool/\n├─ DataMigrationTool.slnx\n├─ src/DataMigration.App     MainForm.cs Program.cs AppServices.cs Ui/(Import|Analysis|Mapping|Export|History)Page.cs Dialogs.cs Ui.cs\n├─ src/DataMigration.Core    Text/ Import/ Analysis/ Mapping/ Export/ Data/ Samples/\n├─ tools/DataMigration.Cli   Program.cs\n├─ tests/DataMigration.Tests\n├─ db/schema.sql             管理テーブル 7 つ＋履歴ビュー\n├─ samples/                  変換定義 JSON 4 例・商品マスタ固定長定義\n├─ docs/                     PowerPlatform取込の根拠.md・screens/\n└─ work/                     動作確認の作業フォルダー (サンプル・出力例)"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "機能仕様",
+   "sections": [
+    {
+     "title": "機能一覧",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "ID",
+         "機能",
+         "画面／コマンド",
+         "概要"
+        ],
+        "widths": [
+         "13mm",
+         "30mm",
+         "45mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "F01",
+          "一括取込",
+          "① 取込／import",
+          "区切り・固定長ファイルを stg へ一括取込"
+         ],
+         [
+          "F02",
+          "構造解析",
+          "② 構造解析／analyze",
+          "列プロファイル・所見・DDL 案"
+         ],
+         [
+          "F03",
+          "変換定義",
+          "③ 変換定義／mapping-*",
+          "項目・変換・出力設定の編集と版管理"
+         ],
+         [
+          "F04",
+          "出力",
+          "④ 出力／export・scripts",
+          "9 形式の出力・件数照合・ハッシュ・Power Platform スクリプト生成"
+         ],
+         [
+          "F05",
+          "履歴",
+          "⑤ 履歴／history",
+          "検索・詳細・再利用・CSV 保存・古い履歴の削除"
+         ],
+         [
+          "F06",
+          "接続・テーブル管理",
+          "接続設定・取込テーブルの管理／init-db",
+          "接続先の保存、DB・スキーマ作成、テーブル削除"
+         ],
+         [
+          "F07",
+          "サンプル生成",
+          "サンプルを作成…／gen-sample・sample-mapping",
+          "動作確認用の旧システム出力と変換定義"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "F01 一括取込",
+     "blocks": [
+      {
+       "items": [
+        [
+         "入力",
+         "ファイル、SourceOptions (形式・文字コード・区切り・囲み・項目名行・読み飛ばし・トリム・空を NULL・レコード長・固定長項目)、取込先テーブル、作り直す／追記、バッチ件数"
+        ],
+        [
+         "処理",
+         "1) 文字コードを自動判定 (指定時はそれを使う) 2) ファイルを 1 回なめて列ごとの最大文字数を測る 3) 4,000 文字以下は NVARCHAR(n) (50 単位で切り上げ)、超える列だけ NVARCHAR(MAX) でテーブルを作る (追記時は既存の列幅を超えるなら先に広げる) 4) RFC 4180 の逐次パーサー (固定長はバイト位置で切り出し) で読み、SqlBulkCopy で送る 5) 列数の過不足は不足分を空として取り込み、問題として最大 10,000 件記録 6) ファイルの SHA-256 を計算"
+        ],
+        [
+         "出力",
+         "stg.<テーブル>、dm.ImportJob・dm.ImportIssue"
+        ],
+        [
+         "例外",
+         "失敗・中止時は、作り直しならテーブルごと、追記なら行を入れ始めた後の今回分だけを消す (行投入開始フラグで制御)"
+        ]
+       ],
+       "head": "項目"
+      }
+     ]
+    },
+    {
+     "title": "F02 構造解析",
+     "blocks": [
+      {
+       "items": [
+        [
+         "入力",
+         "テーブル名、全件／先頭 N 件"
+        ],
+        [
+         "処理",
+         "列ごとに ColumnProfiler で 1 件ずつ集計 (第 7 章)。所見と移行先テーブル案 (DDL) を作る"
+        ],
+        [
+         "出力",
+         "dm.AnalysisRun (ResultJson)、画面、CSV / JSON (CLI)"
+        ],
+        [
+         "例外",
+         "中止可能。テーブル一覧が取れないときはメッセージを表示"
+        ]
+       ],
+       "head": "項目"
+      }
+     ]
+    },
+    {
+     "title": "F03 変換定義",
+     "blocks": [
+      {
+       "items": [
+        [
+         "入力",
+         "MappingDefinition (第 5 章)。解析結果からのひな形作成 (MappingFactory)、JSON 読込"
+        ],
+        [
+         "処理",
+         "保存のたびに dm.MappingVersion に新しい版を積み、dm.MappingDefinition.CurrentVersion を更新する。削除は IsDeleted=1 (版は残す)。内部名は項目名から英数字で自動付与"
+        ],
+        [
+         "出力",
+         "dm.MappingDefinition・dm.MappingVersion、JSON ファイル"
+        ],
+        [
+         "検証",
+         "プレビュー時に定義の誤り (正規表現・書式・変換表の参照など) を検出して表示"
+        ]
+       ],
+       "head": "項目"
+      }
+     ]
+    },
+    {
+     "title": "F04 出力",
+     "blocks": [
+      {
+       "items": [
+        [
+         "入力",
+         "保存済みの版、出力先フォルダー"
+        ],
+        [
+         "処理",
+         "取込テーブルを逐次読み → 抽出条件 (元の値で判定) → 並び順 → 変換 (RowConverter) → 重複除外 → 書き出し (RowWriters / SqlTableSink)。変換エラーの行は設定に従いエラーファイルへ出す／空にして出す／中止する"
+        ],
+        [
+         "出力",
+         "形式ごとのファイル (分割可)、エラー一覧、Power Platform 4 点、out スキーマ等のテーブル、dm.ExportJob・dm.ExportError"
+        ],
+        [
+         "件数照合",
+         "元の件数 = 出力 + 抽出条件で除外 + 重複除外 + エラー除外"
+        ],
+        [
+         "その他",
+         "プレビューは先頭 N 件だけ変換し、ファイルも履歴も作らない。スクリプトだけの生成はデータを出さない"
+        ]
+       ],
+       "head": "項目"
+      }
+     ]
+    },
+    {
+     "title": "F05〜F07",
+     "blocks": [
+      {
+       "ul": [
+        "履歴は dm.vHistory で 4 種を時系列に 1 本にして検索する。古い履歴の削除は基準日より前の取込・解析・出力を対象とし、変換定義の版は残す。",
+        "接続先は settings.json に保存する。EnsureDatabaseAsync が DB (無ければ作成、SIMPLE、AUTO_CLOSE OFF) と schema.sql を適用する。",
+        "サンプルは顧客マスタ (Shift_JIS CSV)・受注明細 (UTF-8 TSV)・商品マスタ (Shift_JIS 固定長) を生成する。"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "画面仕様",
+   "sections": [
+    {
+     "title": "画面一覧",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "画面 ID",
+         "クラス (ファイル)",
+         "画面名"
+        ],
+        "widths": [
+         "16mm",
+         "85mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "G00",
+          "MainForm (MainForm.cs)",
+          "メイン画面 (メニュー・タブ・状態表示)"
+         ],
+         [
+          "G01",
+          "ImportPage (Ui/ImportPage.cs)",
+          "① 取込"
+         ],
+         [
+          "G02",
+          "AnalysisPage (Ui/AnalysisPage.cs)",
+          "② 構造解析"
+         ],
+         [
+          "G03",
+          "MappingPage (Ui/MappingPage.cs)",
+          "③ 変換定義"
+         ],
+         [
+          "G04",
+          "ExportPage (Ui/ExportPage.cs)",
+          "④ 出力"
+         ],
+         [
+          "G05",
+          "HistoryPage (Ui/HistoryPage.cs)",
+          "⑤ 履歴"
+         ],
+         [
+          "D01",
+          "ConnectionDialog (Ui/Dialogs.cs)",
+          "接続設定 (SQL Server)"
+         ],
+         [
+          "D02",
+          "TablesDialog (Ui/Dialogs.cs)",
+          "取込テーブルの管理"
+         ],
+         [
+          "D03",
+          "MappingPage 内の Prompt",
+          "保存／別名で保存"
+         ],
+         [
+          "D04",
+          "MappingPage 内のフォーム",
+          "変換表を作る列"
+         ],
+         [
+          "D05",
+          "HistoryPage 内のフォーム",
+          "古い履歴を削除"
+         ],
+         [
+          "共通",
+          "Ui (Ui/Ui.cs)・AppServices (AppServices.cs)・ScreenShots (Program.cs)",
+          "部品・画面間の受け渡し (GoTo / 変更通知)・自動撮影"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "画面遷移",
+     "blocks": [
+      {
+       "p": "AppServices.GoTo(タブ, 引数) で画面間を移る。引数により ③ のひな形作成 (NewMappingRequest)、定義を開く (OpenMappingRequest)、② に解析結果を表示 (TableProfile)、テーブル選択・定義名指定、① へのファイル追加を行う。TablesChanged / MappingsChanged / HistoryChanged イベントで各画面の一覧を更新する。"
+      }
+     ]
+    },
+    {
+     "title": "入力の検証規則",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "画面",
+         "項目",
+         "規則"
+        ],
+        "widths": [
+         "25mm",
+         "45mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "G01",
+          "取込先テーブル",
+          "全ファイルで必須"
+         ],
+         [
+          "G01",
+          "数値",
+          "読み飛ばし 0〜1,000、レコード長 0〜100,000、バッチ 1,000〜1,000,000"
+         ],
+         [
+          "G02",
+          "範囲",
+          "先頭 100〜100,000,000 件"
+         ],
+         [
+          "G03",
+          "定義名",
+          "必須。名前で一意 (UQ)"
+         ],
+         [
+          "G03",
+          "数値",
+          "小数の桁 0〜18、INSERT 1 文の行数 1〜1,000、$batch 1〜1,000、言語 1025〜1106、分割 0〜100,000,000"
+         ],
+         [
+          "G03",
+          "定義全体",
+          "プレビュー・出力時に RowConverter の構築で検証 (正規表現・書式・変換表など)"
+         ],
+         [
+          "G04",
+          "変換定義",
+          "保存済みの版が選ばれていること"
+         ],
+         [
+          "D01",
+          "接続",
+          "接続テストで確認 (保存は任意)"
+         ]
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "データ仕様",
+   "sections": [
+    {
+     "title": "データベース概要",
+     "blocks": [
+      {
+       "p": "管理 DB DataMigrationDb (試験用 DataMigrationDb_Test)。復旧モデル SIMPLE、AUTO_CLOSE OFF。スキーマ dm (管理)・stg (取込データ)・out (出力)。dm のテーブル 7 つとビュー 1 つを db/schema.sql (再実行しても同じ結果になる) で作る。stg・out のテーブルは取込・出力ごとに動的に作られる (列はすべて NVARCHAR、出力テーブルは型付き)。"
+      }
+     ]
+    },
+    {
+     "title": "dm.ImportJob (① 取込履歴)",
+     "blocks": [
+      {
+       "p": "① 取込履歴 (1 ファイル 1 行)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー",
+         "説明"
+        ],
+        "rows": [
+         [
+          "Id",
+          "BIGINT",
+          "NOT NULL",
+          "IDENTITY PK",
+          "履歴 ID"
+         ],
+         [
+          "StartedAt",
+          "DATETIME2(3)",
+          "NOT NULL",
+          "",
+          "開始日時"
+         ],
+         [
+          "FinishedAt",
+          "DATETIME2(3)",
+          "NULL",
+          "",
+          "終了日時"
+         ],
+         [
+          "Status",
+          "NVARCHAR(20)",
+          "NOT NULL",
+          "",
+          "実行中／成功／警告あり／失敗／中止"
+         ],
+         [
+          "SourcePath",
+          "NVARCHAR(1000)",
+          "NOT NULL",
+          "",
+          "元ファイルのパス"
+         ],
+         [
+          "FileSize",
+          "BIGINT",
+          "NULL",
+          "",
+          "ファイルサイズ (バイト)"
+         ],
+         [
+          "FileSha256",
+          "CHAR(64)",
+          "NULL",
+          "",
+          "ファイルの SHA-256"
+         ],
+         [
+          "EncodingName",
+          "NVARCHAR(40)",
+          "NULL",
+          "",
+          "判定・指定した文字コード"
+         ],
+         [
+          "OptionsJson",
+          "NVARCHAR(MAX)",
+          "NULL",
+          "",
+          "読込設定 (SourceOptions の JSON)"
+         ],
+         [
+          "TargetTable",
+          "NVARCHAR(260)",
+          "NOT NULL",
+          "",
+          "取込先テーブル"
+         ],
+         [
+          "LoadMode",
+          "NVARCHAR(20)",
+          "NOT NULL",
+          "",
+          "作り直す／追記"
+         ],
+         [
+          "ColumnCount",
+          "INT",
+          "NULL",
+          "",
+          "列数"
+         ],
+         [
+          "TotalRows",
+          "BIGINT",
+          "NULL",
+          "",
+          "取込行数"
+         ],
+         [
+          "IssueCount",
+          "BIGINT",
+          "NULL",
+          "",
+          "問題件数"
+         ],
+         [
+          "ElapsedMs",
+          "BIGINT",
+          "NULL",
+          "",
+          "所要ミリ秒"
+         ],
+         [
+          "Message",
+          "NVARCHAR(MAX)",
+          "NULL",
+          "",
+          "メッセージ"
+         ],
+         [
+          "UserName",
+          "NVARCHAR(128)",
+          "NOT NULL",
+          "",
+          "実行者"
+         ],
+         [
+          "MachineName",
+          "NVARCHAR(128)",
+          "NOT NULL",
+          "",
+          "端末名"
+         ]
+        ],
+        "widths": [
+         "32mm",
+         "31mm",
+         "19mm",
+         "32mm",
+         "auto"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "dm.ImportIssue (① 取込時の問題行)",
+     "blocks": [
+      {
+       "p": "① 取込時の問題行 (1 ジョブ最大 10,000 件)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー",
+         "説明"
+        ],
+        "rows": [
+         [
+          "Id",
+          "BIGINT",
+          "NOT NULL",
+          "IDENTITY PK",
+          "ID"
+         ],
+         [
+          "JobId",
+          "BIGINT",
+          "NOT NULL",
+          "FK→ImportJob.Id (CASCADE)",
+          "取込履歴 ID"
+         ],
+         [
+          "LineNumber",
+          "BIGINT",
+          "NOT NULL",
+          "",
+          "行番号"
+         ],
+         [
+          "Reason",
+          "NVARCHAR(400)",
+          "NOT NULL",
+          "",
+          "内容 (列数の過不足など)"
+         ],
+         [
+          "RawText",
+          "NVARCHAR(1100)",
+          "NULL",
+          "",
+          "元の行"
+         ]
+        ],
+        "widths": [
+         "32mm",
+         "31mm",
+         "19mm",
+         "32mm",
+         "auto"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "dm.AnalysisRun (② 構造解析の結果)",
+     "blocks": [
+      {
+       "p": "② 構造解析の結果"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー",
+         "説明"
+        ],
+        "rows": [
+         [
+          "Id",
+          "BIGINT",
+          "NOT NULL",
+          "IDENTITY PK",
+          "解析 ID"
+         ],
+         [
+          "RunAt",
+          "DATETIME2(3)",
+          "NOT NULL",
+          "",
+          "解析日時"
+         ],
+         [
+          "TableName",
+          "NVARCHAR(260)",
+          "NOT NULL",
+          "",
+          "対象テーブル"
+         ],
+         [
+          "TotalRows",
+          "BIGINT",
+          "NOT NULL",
+          "",
+          "行数"
+         ],
+         [
+          "ColumnCount",
+          "INT",
+          "NOT NULL",
+          "",
+          "列数"
+         ],
+         [
+          "SampleLimit",
+          "BIGINT",
+          "NULL",
+          "",
+          "先頭 N 件 (NULL=全件)"
+         ],
+         [
+          "ElapsedMs",
+          "BIGINT",
+          "NOT NULL",
+          "",
+          "所要ミリ秒"
+         ],
+         [
+          "ResultJson",
+          "NVARCHAR(MAX)",
+          "NOT NULL",
+          "",
+          "解析結果 (TableProfile の JSON)"
+         ],
+         [
+          "UserName",
+          "NVARCHAR(128)",
+          "NOT NULL",
+          "",
+          "実行者"
+         ]
+        ],
+        "widths": [
+         "32mm",
+         "31mm",
+         "19mm",
+         "32mm",
+         "auto"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "dm.MappingDefinition (③ 変換定義の見出し)",
+     "blocks": [
+      {
+       "p": "③ 変換定義の見出し (名前で一意)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー",
+         "説明"
+        ],
+        "rows": [
+         [
+          "Id",
+          "INT",
+          "NOT NULL",
+          "IDENTITY PK",
+          "定義 ID"
+         ],
+         [
+          "Name",
+          "NVARCHAR(200)",
+          "NOT NULL",
+          "UQ",
+          "定義名"
+         ],
+         [
+          "CurrentVersion",
+          "INT",
+          "NOT NULL",
+          "",
+          "最新の版"
+         ],
+         [
+          "IsDeleted",
+          "BIT",
+          "NOT NULL",
+          "",
+          "一覧から削除済み (既定 0)"
+         ],
+         [
+          "UpdatedAt",
+          "DATETIME2(3)",
+          "NOT NULL",
+          "",
+          "更新日時"
+         ]
+        ],
+        "widths": [
+         "32mm",
+         "31mm",
+         "19mm",
+         "32mm",
+         "auto"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "dm.MappingVersion (③ 変換定義の版)",
+     "blocks": [
+      {
+       "p": "③ 変換定義の版 (保存のたびに 1 行)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー",
+         "説明"
+        ],
+        "rows": [
+         [
+          "Id",
+          "BIGINT",
+          "NOT NULL",
+          "IDENTITY PK",
+          "版 ID"
+         ],
+         [
+          "DefinitionId",
+          "INT",
+          "NOT NULL",
+          "FK→MappingDefinition.Id UQ(複合)",
+          "定義 ID"
+         ],
+         [
+          "Version",
+          "INT",
+          "NOT NULL",
+          "UQ(複合)",
+          "版数"
+         ],
+         [
+          "Json",
+          "NVARCHAR(MAX)",
+          "NOT NULL",
+          "",
+          "定義の内容 (MappingDefinition の JSON)"
+         ],
+         [
+          "Comment",
+          "NVARCHAR(400)",
+          "NULL",
+          "",
+          "変更内容"
+         ],
+         [
+          "SavedAt",
+          "DATETIME2(3)",
+          "NOT NULL",
+          "",
+          "保存日時"
+         ],
+         [
+          "SavedBy",
+          "NVARCHAR(128)",
+          "NOT NULL",
+          "",
+          "保存者"
+         ]
+        ],
+        "widths": [
+         "32mm",
+         "31mm",
+         "19mm",
+         "32mm",
+         "auto"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "dm.ExportJob (④ 出力履歴)",
+     "blocks": [
+      {
+       "p": "④ 出力履歴"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー",
+         "説明"
+        ],
+        "rows": [
+         [
+          "Id",
+          "BIGINT",
+          "NOT NULL",
+          "IDENTITY PK",
+          "履歴 ID"
+         ],
+         [
+          "StartedAt",
+          "DATETIME2(3)",
+          "NOT NULL",
+          "",
+          "開始日時"
+         ],
+         [
+          "FinishedAt",
+          "DATETIME2(3)",
+          "NULL",
+          "",
+          "終了日時"
+         ],
+         [
+          "Status",
+          "NVARCHAR(20)",
+          "NOT NULL",
+          "",
+          "状態"
+         ],
+         [
+          "MappingVersionId",
+          "BIGINT",
+          "NULL",
+          "FK→MappingVersion.Id",
+          "使った版の ID"
+         ],
+         [
+          "MappingName",
+          "NVARCHAR(200)",
+          "NOT NULL",
+          "",
+          "定義名"
+         ],
+         [
+          "MappingVersion",
+          "INT",
+          "NULL",
+          "",
+          "版数"
+         ],
+         [
+          "SourceTable",
+          "NVARCHAR(260)",
+          "NOT NULL",
+          "",
+          "元テーブル"
+         ],
+         [
+          "OutputFormat",
+          "NVARCHAR(40)",
+          "NOT NULL",
+          "",
+          "出力形式"
+         ],
+         [
+          "OutputTarget",
+          "NVARCHAR(1000)",
+          "NULL",
+          "",
+          "出力先"
+         ],
+         [
+          "OutputFilesJson",
+          "NVARCHAR(MAX)",
+          "NULL",
+          "",
+          "出力ファイル [{Path,Size,Sha256,Rows}]"
+         ],
+         [
+          "SourceRows",
+          "BIGINT",
+          "NULL",
+          "",
+          "元の件数"
+         ],
+         [
+          "OutputRows",
+          "BIGINT",
+          "NULL",
+          "",
+          "出力件数"
+         ],
+         [
+          "FilteredRows",
+          "BIGINT",
+          "NULL",
+          "",
+          "除外件数"
+         ],
+         [
+          "ErrorRows",
+          "BIGINT",
+          "NULL",
+          "",
+          "エラー件数"
+         ],
+         [
+          "ElapsedMs",
+          "BIGINT",
+          "NULL",
+          "",
+          "所要ミリ秒"
+         ],
+         [
+          "DefinitionJson",
+          "NVARCHAR(MAX)",
+          "NULL",
+          "",
+          "実行時点の定義 (版が消えても再現できる)"
+         ],
+         [
+          "Message",
+          "NVARCHAR(MAX)",
+          "NULL",
+          "",
+          "メッセージ"
+         ],
+         [
+          "UserName",
+          "NVARCHAR(128)",
+          "NOT NULL",
+          "",
+          "実行者"
+         ],
+         [
+          "MachineName",
+          "NVARCHAR(128)",
+          "NOT NULL",
+          "",
+          "端末名"
+         ]
+        ],
+        "widths": [
+         "32mm",
+         "31mm",
+         "19mm",
+         "32mm",
+         "auto"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "dm.ExportError (④ 変換エラーの明細)",
+     "blocks": [
+      {
+       "p": "④ 変換エラーの明細"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー",
+         "説明"
+        ],
+        "rows": [
+         [
+          "Id",
+          "BIGINT",
+          "NOT NULL",
+          "IDENTITY PK",
+          "ID"
+         ],
+         [
+          "JobId",
+          "BIGINT",
+          "NOT NULL",
+          "FK→ExportJob.Id (CASCADE)",
+          "出力履歴 ID"
+         ],
+         [
+          "RowNo",
+          "BIGINT",
+          "NOT NULL",
+          "",
+          "元の行番号"
+         ],
+         [
+          "Field",
+          "NVARCHAR(200)",
+          "NULL",
+          "",
+          "項目"
+         ],
+         [
+          "Reason",
+          "NVARCHAR(400)",
+          "NOT NULL",
+          "",
+          "理由"
+         ],
+         [
+          "Value",
+          "NVARCHAR(1100)",
+          "NULL",
+          "",
+          "元の値"
+         ]
+        ],
+        "widths": [
+         "32mm",
+         "31mm",
+         "19mm",
+         "32mm",
+         "auto"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "索引・ビュー・関係",
+     "blocks": [
+      {
+       "ul": [
+        "IX_ImportIssue_Job: dm.ImportIssue(JobId, LineNumber)",
+        "IX_ExportError_Job: dm.ExportError(JobId, RowNo)",
+        "UQ_MappingDefinition_Name: Name、UQ_MappingVersion: (DefinitionId, Version)"
+       ]
+      },
+      {
+       "p": "dm.vHistory: 取込 (ImportJob)・解析 (AnalysisRun)・定義保存 (MappingVersion＋MappingDefinition)・出力 (ExportJob) を Kind・Id・At・Status・Target・Detail・RowTotal・Problems・ElapsedMs・UserName の共通列で UNION ALL したビュー。"
+      },
+      {
+       "p": "関係: ImportJob 1―N ImportIssue (CASCADE)、MappingDefinition 1―N MappingVersion、MappingVersion 1―N ExportJob、ExportJob 1―N ExportError (CASCADE)。"
+      }
+     ]
+    },
+    {
+     "title": "変換定義の JSON (MappingDefinition)",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "要素",
+         "項目"
+        ],
+        "widths": [
+         "35mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "定義",
+          "Name・Description・SourceTable・Fields[]・Filters[]・OrderBy[]・DistinctBy[]・CodeMaps[]・Output"
+         ],
+         [
+          "Fields[]",
+          "Name・ApiName・SourceKind (Column / Constant / Template / RowNumber / Now)・Source・Transforms[] (Kind・Arg1・Arg2)・Type (Text / Integer / Decimal / Date / DateTime / Boolean)・Format・InputFormat・Length・Scale・Required・DefaultValue・Overflow (Error / Truncate)・Align (Left / Right)・PadChar・AsChoice"
+         ],
+         [
+          "Filters[]",
+          "Column・Operator (Equals ほか 11 種)・Value"
+         ],
+         [
+          "CodeMaps[]",
+          "Name・Entries[] (From・To)・Unmatched (Keep ほか)・UnmatchedValue"
+         ],
+         [
+          "Output",
+          "Format・Encoding・NewLine・Header・Delimiter・Quote・QuoteMode・NullText・FileNameTemplate・SplitRows・JsonIndented・XmlRootName・XmlRowName・TargetTable・TargetApiName・SqlIncludeCreate・SqlRowsPerInsert・TargetConnectionString・TruncateTarget・ErrorRows・AppendEof・SharePointSiteUrl・SharePointClientId・SharePointTitleField・DataverseUrl・DataversePrefix・DataverseSolution・DataversePrimaryField・DataverseBatchSize・DataverseLanguageCode"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "その他のファイル形式",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "ファイル",
+         "内容"
+        ],
+        "widths": [
+         "55mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "appsettings.json (exe と同じ場所)",
+          "ConnectionStrings:DataMigration、BatchSize (既定 10,000)"
+         ],
+         [
+          "%LOCALAPPDATA%\\DataMigrationTool\\settings.json",
+          "ConnectionString・LastImportFolder・LastExportFolder・BatchSize (画面で変えた値)"
+         ],
+         [
+          "固定長定義 JSON",
+          "SourceOptions (Format・Encoding・RecordLength・FixedFields[] (Name・Start・Length) ほか)"
+         ],
+         [
+          "解析結果 CSV",
+          "列ごとの解析結果"
+         ],
+         [
+          "エラー一覧 (出力時)",
+          "元の行・理由・元の値"
+         ],
+         [
+          "Power Platform 出力",
+          "データ CSV・import-*.ps1・columns.csv・取込手順.html (第 6 章)"
+         ]
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "外部インターフェース",
+   "sections": [
+    {
+     "title": "コマンドライン引数",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "プログラム",
+         "引数"
+        ],
+        "widths": [
+         "40mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "DataMigrationTool.exe",
+          "(なし) 通常起動／--shots [フォルダー] 自動撮影 (既定は exe の隣の shots。終了コード 0 / 失敗 1・error.txt)"
+         ]
+        ]
+       }
+      },
+      {
+       "table": {
+        "head": [
+         "dmtool コマンド",
+         "内容"
+        ],
+        "widths": [
+         "95mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "init-db",
+          "管理 DB (DataMigrationDb) とスキーマを作成"
+         ],
+         [
+          "gen-sample <フォルダー> [--customers N] [--orders N]",
+          "動作確認用の旧システム出力ファイルを作成"
+         ],
+         [
+          "import <ファイル> --table <名前> [--encoding 自動判定|UTF-8|Shift_JIS|EUC-JP] [--delimiter , | \\t] [--no-header] [--skip N] [--append] [--layout 固定長定義.json]",
+          "① stg スキーマへ一括取込"
+         ],
+         [
+          "analyze <テーブル> [--limit N] [--csv 出力.csv] [--json 出力.json]",
+          "② 構造解析"
+         ],
+         [
+          "mapping-new <テーブル> <定義名>",
+          "② の結果から ③ 変換定義のひな形を作成して保存"
+         ],
+         [
+          "mapping-save <定義.json> [--comment 文]",
+          "③ JSON の変換定義を保存 (新しい版)"
+         ],
+         [
+          "mapping-show <定義名> [--version N]",
+          "③ 変換定義を JSON で表示"
+         ],
+         [
+          "sample-mapping <元テーブル> <形式>",
+          "サンプル顧客マスタ用の定義を保存 (Delimited / FixedWidth / SharePointList / Dataverse / SqlTable / Json)"
+         ],
+         [
+          "export <定義名 or 定義.json> --out <フォルダー>",
+          "④ 出力 (SharePoint / Dataverse はスクリプト一式も作成)"
+         ],
+         [
+          "scripts <定義名 or 定義.json> --out <フォルダー>",
+          "④ SharePoint / Dataverse の取込スクリプトだけ作成"
+         ],
+         [
+          "history [--kind 取込|解析|定義保存|出力] [--max N]",
+          "⑤ 履歴一覧"
+         ],
+         [
+          "parse-bench <ファイル>",
+          "読み取りだけの速度測定 (ヘルプには表示しない検証用)"
+         ],
+         [
+          "help / -h / --help",
+          "使い方を表示"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "生成スクリプトの外部接続",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "スクリプト",
+         "接続先・方式"
+        ],
+        "widths": [
+         "40mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "import-sharepoint.ps1",
+          "SharePoint Online (PnP.PowerShell)。Connect-PnPOnline (-ClientId、-DeviceLogin 可)。リスト作成・列作成 (英数字で作成し Set-PnPField で表示名を付け替え)・New-PnPBatch で登録 (-NoBatch で 1 件ずつ)"
+         ],
+         [
+          "import-dataverse.ps1",
+          "Dataverse Web API。Az.Accounts でトークン取得 (-AccessToken で指定も可)。EntityDefinitions でテーブル・列作成、PublishXml、$batch (Prefer: odata.continue-on-error)。HTTP 429 は待って再送"
+         ]
+        ]
+       }
+      },
+      {
+       "p": "ツール本体は外部サービスへ接続しない (SQL Server のみ)。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "処理仕様",
+   "sections": [
+    {
+     "title": "文字コード判定と読み取り",
+     "blocks": [
+      {
+       "ul": [
+        "入力: 自動判定・UTF-8・Shift_JIS・EUC-JP・UTF-16LE・UTF-16BE。出力: UTF-8・UTF-8 (BOM 付き)・Shift_JIS・EUC-JP・UTF-16LE・UTF-16BE。",
+        "区切りは RFC 4180 準拠の逐次パーサー (囲み内の改行・二重化した囲み文字に対応)。",
+        "固定長はバイト位置で切り出し、マルチバイト文字の途中で切らない。"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "列プロファイル (ColumnProfiler)",
+     "blocks": [
+      {
+       "ul": [
+        "推定型: 空・真偽・整数・小数・日付・日時・文字列。日付は yyyy/MM/dd・yyyy-MM-dd・yyyyMMdd・yyyy/M/d・yyyy.MM.dd・yyyy年M月d日・日時形式・和暦などを当て、ゼロ埋めの有無だけ違う書式は同じ系統として数える。",
+        "ユニーク数は 64bit ハッシュで数え、上限を超えたら打ち切り (≧ 表示)。頻出値は上限付きで上位 10 件。",
+        "キー候補: 空が無く、打ち切りが無く、ユニーク数 = 件数で、型が文字列か整数 (行数 2 以上)。",
+        "コード値候補: 空以外 20 件以上、値の種類が文字列 50 種類以下・数値 10 種類以下、かつ件数の半分未満 (文字列・整数・真偽)。",
+        "注意事項は機能説明書 ② の一覧のとおり (先頭ゼロ・桁区切り・日付書式混在・空白・改行・全角英数・半角カナ・機種依存文字・Shift_JIS 外の文字・固定長・コード値・255/4,000 文字超)。"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "変換エンジン (RowConverter)",
+     "blocks": [
+      {
+       "ul": [
+        "変換定義を「1 行ずつ変換する関数」に組み立て、正規表現やコード表は最初に 1 回だけ作る。",
+        "項目ごとに元の値 (列・固定値・ひな形・連番・出力日時) → 変換を上から順に適用 → 空なら既定値 → 型の変換と書式 → 長さ検査 (エラー／切り詰め、固定長はバイト数) → 必須検査。",
+        "抽出条件は元の値で判定し、すべて満たす行だけを出力する。",
+        "結果は出力用の文字列と型付きの値 (JSON・SQL・Power Platform 用) の両方を持つ。"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Power Platform の列計画 (PowerPlatformPlan)",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "規則",
+         "内容"
+        ],
+        "widths": [
+         "55mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "種類",
+          "1 行テキスト・複数行テキスト・整数・小数・日付のみ・日時・はい/いいえ・選択肢"
+         ],
+         [
+          "テキストの上限",
+          "SharePoint の 1 行テキストは 255 文字、Dataverse の文字列は 4,000 文字。実データの最大長が上限を超える項目は複数行テキスト (Dataverse の複数行は最大 1,048,576)"
+         ],
+         [
+          "数値",
+          "整数は Int32 の範囲、小数は ±1,000 億の範囲に収まるかを実データで確認"
+         ],
+         [
+          "選択肢",
+          "「選択肢列にする」項目で、値の種類が上限以下なら選択肢。並びはコード変換表の順、無ければ出現値の文字順。上限超えは 1 行テキストにして警告"
+         ],
+         [
+          "Title / 主列",
+          "指定項目、無ければ最初の文字列項目 (選択肢以外)"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "状態",
+     "blocks": [
+      {
+       "p": "取込・出力の状態は 実行中 → 成功／警告あり (問題行あり)／失敗／中止。解析と定義保存は成功のみ記録する。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "非機能",
+   "sections": [
+    {
+     "title": "性能 (README の検証結果、2026-09-30)",
+     "blocks": [
+      {
+       "ul": [
+        "取込: 100 万行×10 列の TSV (63MB) を 10.2 秒 (約 9.8 万行/秒)。全列 NVARCHAR(MAX) の場合の 54 秒から約 5 倍。読み取りだけなら約 80 万行/秒。",
+        "構造解析: 100 万行×10 列を 14.6 秒。",
+        "サンプル顧客マスタ 2,000 行 → 4 形式の出力で件数照合が一致 (出力 1,895 ＋ 除外 105)。",
+        "解析・取込はメモリ一定 (全件をメモリに載せない)。"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "セキュリティ・データ保全",
+     "blocks": [
+      {
+       "ul": [
+        "DB への接続は既定で Windows 認証。SQL 認証のパスワードを使う場合、settings.json に接続文字列として平文で保存される点に注意。",
+        "SQL のテーブル名・列名は角かっこで引用し、値はパラメーターで渡す。",
+        "取込の失敗時は今回分だけを取り消し、既存データを消さない。",
+        "出力ファイルの SHA-256 と実行時点の定義 JSON を履歴に残し、後から同じ出力を検証・再現できる。",
+        "生成スクリプトは PowerShell の単一引用符文字列で値をエスケープする。"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "ログ・エラー処理",
+     "blocks": [
+      {
+       "ul": [
+        "操作の記録は dm スキーマの履歴 (実行者・端末名・所要時間・メッセージ)。",
+        "画面の例外は Ui.Error で表示し、アプリは継続する。",
+        "取込の問題行は最大 10,000 件、履歴画面の明細は先頭 5,000 件を表示する。"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "設定",
+   "sections": [
+    {
+     "title": "設定項目",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "設定",
+         "場所",
+         "既定値",
+         "説明"
+        ],
+        "widths": [
+         "38mm",
+         "50mm",
+         "40mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "接続文字列",
+          "appsettings.json → settings.json → 環境変数 DATAMIGRATION_CONNECTION (後が優先)",
+          "Server=.\\SQLEXPRESS; Database=DataMigrationDb; Windows 認証; Connect Timeout=60",
+          "管理 DB"
+         ],
+         [
+          "BatchSize",
+          "appsettings.json / settings.json",
+          "10000",
+          "SqlBulkCopy のバッチ件数の既定"
+         ],
+         [
+          "LastImportFolder / LastExportFolder",
+          "settings.json",
+          "(空)",
+          "前回のフォルダー"
+         ],
+         [
+          "出力設定",
+          "変換定義の Output",
+          "第 5 章",
+          "定義ごとに保存"
+         ]
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "ビルド・配置・運用",
+   "sections": [
+    {
+     "title": "ビルドと配置",
+     "blocks": [
+      {
+       "code": "dotnet build DataMigrationTool.slnx -c Release\nsrc\\DataMigration.App\\bin\\Release\\net10.0-windows\\DataMigrationTool.exe\ndotnet tools\\DataMigration.Cli\\bin\\Release\\net10.0\\dmtool.dll help"
+      },
+      {
+       "p": "インストーラーは無い。記録によれば発行物は dist\\app (画面) と dist\\cli に置かれ、デスクトップのショートカットが dist\\app を指す。初回起動で DB とスキーマを自動作成する (dmtool init-db でも可)。"
+      }
+     ]
+    },
+    {
+     "title": "運用",
+     "blocks": [
+      {
+       "ul": [
+        "DB は SQL Server の通常のバックアップ運用に含める (SIMPLE 復旧モデル)。",
+        "履歴は ⑤ の「古い履歴を削除…」で整理する (変換定義の版は残る)。",
+        "不要になった取込テーブルは「取込テーブルの管理」で削除する。"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "テスト",
+   "sections": [
+    {
+     "title": "単体・結合試験 (xUnit)",
+     "blocks": [
+      {
+       "p": "tests\\DataMigration.Tests に 195 件 ([Fact] 107 件、[SkippableFact] 14 件、[Theory] 10 個の InlineData 74 件)。SQL Server 結合試験は試験専用 DB (DataMigrationDb_Test) を使い、接続できないときは Skip する。生成スクリプトは pwsh で実行して確かめる (pwsh が無ければ Skip)。実行: dotnet test tests\\DataMigration.Tests"
+      },
+      {
+       "table": {
+        "head": [
+         "ファイル",
+         "Fact",
+         "Skippable",
+         "Theory (InlineData)",
+         "内容"
+        ],
+        "widths": [
+         "40mm",
+         "13mm",
+         "17mm",
+         "26mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "AnalysisTests",
+          "24",
+          "0",
+          "0",
+          "列プロファイル・所見・DDL"
+         ],
+         [
+          "ImportTests",
+          "23",
+          "0",
+          "0",
+          "パーサー・固定長・文字コード判定・取込オプション"
+         ],
+         [
+          "MappingTests",
+          "19",
+          "0",
+          "2 (34)",
+          "26 種の変換・型・書式・抽出条件・コード表"
+         ],
+         [
+          "PowerPlatformTests",
+          "7",
+          "4",
+          "1 (6)",
+          "列計画・スクリプト生成と pwsh 実行 (PnP スタブ・模擬 Dataverse)"
+         ],
+         [
+          "SqlIntegrationTests",
+          "0",
+          "10",
+          "0",
+          "SQL Server への取込・追記の取消・出力・履歴"
+         ],
+         [
+          "TextTests",
+          "19",
+          "0",
+          "7 (34)",
+          "全角半角・カナ・和暦・日付・列名"
+         ],
+         [
+          "WriterTests",
+          "15",
+          "0",
+          "0",
+          "各出力形式の書き出し"
+         ]
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "制約事項・既知の課題",
+   "sections": [
+    {
+     "title": "制約事項",
+     "blocks": [
+      {
+       "ul": [
+        "SharePoint / Dataverse への取込は生成スクリプトを利用者が実行する方式で、実テナントでの実行は確認していない。",
+        "取込データはすべて文字列 (NVARCHAR) で入り、型は ② の解析と ③ の定義で決める。",
+        "接続先の変更は再起動後に有効になる。",
+        "--shots は現在の接続先 DB に取込・定義・出力の履歴を残すため、本番 DB では使わない。",
+        "同時に複数の利用者が同じ管理 DB を使う場合の排他制御は無い (単一利用者の想定)。"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "ソースファイル一覧",
+   "appendix": true,
+   "sections": [
+    {
+     "title": "ソースファイル",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "ファイル",
+         "役割"
+        ],
+        "widths": [
+         "75mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "App/Program.cs",
+          "起動・--shots の自動撮影 (ScreenShots)"
+         ],
+         [
+          "App/MainForm.cs",
+          "メイン画面・メニュー・画面遷移"
+         ],
+         [
+          "App/AppServices.cs",
+          "サービスの束ねと画面間イベント"
+         ],
+         [
+          "App/Ui/*.cs",
+          "5 画面・ダイアログ・UI 部品"
+         ],
+         [
+          "Core/Text/TextEncodings.cs・JapaneseText.cs・DateParsing.cs・ColumnNames.cs",
+          "文字コード・全角半角カナ・日付和暦・列名"
+         ],
+         [
+          "Core/Import/DelimitedParser.cs・RecordSource.cs・RecordDataReader.cs・CountingStream.cs・SourceOptions.cs・ImportService.cs",
+          "パーサー・読み取り・SqlBulkCopy 用リーダー・進捗・設定・取込"
+         ],
+         [
+          "Core/Analysis/ColumnProfiler.cs・ColumnProfile.cs・AnalysisService.cs",
+          "列集計・結果・解析と DDL"
+         ],
+         [
+          "Core/Mapping/MappingDefinition.cs・MappingFactory.cs・MappingRepository.cs・RowConverter.cs・TransformCatalog.cs",
+          "定義モデル・ひな形・版管理・変換・変換の一覧"
+         ],
+         [
+          "Core/Export/ExportService.cs・RowWriters.cs・SqlTableSink.cs・SqlTypes.cs・FieldStats.cs・PowerPlatformPlan.cs・PowerPlatformScripts.cs",
+          "出力・形式別書き出し・テーブル出力・型・統計・列計画・スクリプト生成"
+         ],
+         [
+          "Core/Data/SqlDb.cs・HistoryRepository.cs・AppSettings.cs",
+          "接続と DB 作成・履歴・設定"
+         ],
+         [
+          "Core/Samples/SampleDataGenerator.cs・SampleMappings.cs",
+          "サンプルデータと定義"
+         ],
+         [
+          "Core/JsonDefaults.cs",
+          "JSON 設定"
+         ],
+         [
+          "tools/DataMigration.Cli/Program.cs",
+          "dmtool"
+         ],
+         [
+          "db/schema.sql",
+          "管理スキーマ"
+         ]
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
